@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tic-Tac-Toe</title>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            padding: 24px;
+            display: grid;
+            place-items: center;
+            background: #f4efe5;
+            color: #232c28;
+            font-family: system-ui, sans-serif;
+        }
+
+        main { width: min(100%, 360px); }
+
+        .page-nav {
+            display: flex;
+            justify-content: flex-end;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        .page-nav a { color: #1f5847; }
+
+        h1 {
+            margin: 0;
+            font-family: Georgia, serif;
+            font-size: clamp(2.5rem, 9vw, 4rem);
+            letter-spacing: -0.05em;
+        }
+
+        #status { min-height: 3em; }
+
+        .difficulty {
+            display: grid;
+            gap: 4px;
+            margin-top: 12px;
+        }
+
+        #difficulty {
+            width: 100%;
+            margin: 0;
+            accent-color: #1f5847;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        button {
+            cursor: pointer;
+            font: inherit;
+        }
+
+        .square {
+            aspect-ratio: 1;
+            border: 1px solid #807e73;
+            border-radius: 10px;
+            background: #fffcf6;
+            color: #1f5847;
+            font-size: clamp(2rem, 10vw, 3rem);
+            font-weight: 700;
+        }
+
+        .square[data-mark="O"] { color: #993e2c; }
+        .square:not(:disabled):hover { background: #e8eee4; }
+        .square:disabled { cursor: default; opacity: 1; }
+        .square.winner { background: #d6e9d9; }
+
+        button:focus-visible {
+            outline: 3px solid #1f5847;
+            outline-offset: 3px;
+        }
+
+        #restart {
+            margin-top: 18px;
+            padding: 10px 16px;
+            border: 0;
+            border-radius: 6px;
+            background: #1f5847;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <nav class="page-nav" aria-label="Site navigation">
+            <a href="index.html">Home</a>
+            <a href="fromscratch.html">From Scratch</a>
+        </nav>
+        <h1>Tic-Tac-Toe</h1>
+        <div class="difficulty">
+            <label for="difficulty">Difficulty: <span id="difficulty-level">Medium</span></label>
+            <input id="difficulty" type="range" min="0" max="2" step="1" value="1" aria-valuetext="Medium">
+        </div>
+        <p id="status" role="status">You go first. Choose an empty square to place an X.</p>
+        <div class="board" role="group" aria-label="Tic-tac-toe board">
+            <button class="square" type="button" aria-label="Top left: empty"></button>
+            <button class="square" type="button" aria-label="Top center: empty"></button>
+            <button class="square" type="button" aria-label="Top right: empty"></button>
+            <button class="square" type="button" aria-label="Middle left: empty"></button>
+            <button class="square" type="button" aria-label="Center: empty"></button>
+            <button class="square" type="button" aria-label="Middle right: empty"></button>
+            <button class="square" type="button" aria-label="Bottom left: empty"></button>
+            <button class="square" type="button" aria-label="Bottom center: empty"></button>
+            <button class="square" type="button" aria-label="Bottom right: empty"></button>
+        </div>
+        <button id="restart" type="button" hidden>Play again</button>
+    </main>
+    <script>
+        const squares = Array.from(document.querySelectorAll('.square'));
+        const positions = squares.map(square => square.getAttribute('aria-label').split(':')[0]);
+        const statusMessage = document.querySelector('#status');
+        const restart = document.querySelector('#restart');
+        const difficulty = document.querySelector('#difficulty');
+        const difficultyLevel = document.querySelector('#difficulty-level');
+        const difficultyNames = ['Easy', 'Medium', 'Hard'];
+        const firstTurn = statusMessage.textContent;
+        const board = Array(9).fill('');
+        const winningLines = [
+            [0, 1, 2], [3, 4, 5], [6, 7, 8],
+            [0, 3, 6], [1, 4, 7], [2, 5, 8],
+            [0, 4, 8], [2, 4, 6]
+        ];
+        let computerTurn = false;
+        let gameOver = false;
+        let playerStarts = true;
+
+        difficulty.addEventListener('input', () => {
+            const name = difficultyNames[Number(difficulty.value)];
+            difficultyLevel.textContent = name;
+            difficulty.setAttribute('aria-valuetext', name);
+        });
+
+        function findWinningLine(mark) {
+            return winningLines.find(line => line.every(index => board[index] === mark));
+        }
+
+        function scorePosition(mark, movesLeft) {
+            if (findWinningLine('O')) return 10 + movesLeft;
+            if (findWinningLine('X')) return -10 - movesLeft;
+            if (movesLeft === 0 || !board.includes('')) return 0;
+
+            const nextMark = mark === 'O' ? 'X' : 'O';
+            const chooseScore = mark === 'O' ? Math.max : Math.min;
+            let bestScore = mark === 'O' ? -Infinity : Infinity;
+
+            board.forEach((square, index) => {
+                if (square === '') {
+                    board[index] = mark;
+                    bestScore = chooseScore(bestScore, scorePosition(nextMark, movesLeft - 1));
+                    board[index] = '';
+                }
+            });
+
+            return bestScore;
+        }
+
+        function chooseComputerMove() {
+            const emptySquares = [...board.keys()].filter(index => board[index] === '');
+            const level = Number(difficulty.value);
+            let choices = emptySquares;
+
+            if (level > 0) {
+                // Medium checks the player's next move. Hard searches to the end of the round.
+                const movesLeft = level === 1 ? 1 : emptySquares.length - 1;
+                const scores = emptySquares.map(index => {
+                    board[index] = 'O';
+                    const score = scorePosition('X', movesLeft);
+                    board[index] = '';
+                    return score;
+                });
+                const bestScore = Math.max(...scores);
+                choices = emptySquares.filter((_, index) => scores[index] === bestScore);
+            }
+
+            return choices[Math.floor(Math.random() * choices.length)];
+        }
+
+        function renderBoard() {
+            squares.forEach((square, index) => {
+                const mark = board[index];
+                square.textContent = mark;
+                square.dataset.mark = mark;
+                square.setAttribute('aria-label', positions[index] + ': ' + (mark || 'empty'));
+                square.disabled = computerTurn || gameOver || mark !== '';
+            });
+        }
+
+        function finishIfNeeded(mark) {
+            const winningLine = findWinningLine(mark);
+
+            if (!winningLine && board.includes('')) {
+                return false;
+            }
+
+            gameOver = true;
+            if (winningLine) {
+                winningLine.forEach(index => squares[index].classList.add('winner'));
+                statusMessage.textContent = mark === 'X' ? 'You win!' : 'The computer wins!';
+            } else {
+                statusMessage.textContent = "It's a tie!";
+            }
+            renderBoard();
+            restart.hidden = false;
+            restart.focus();
+            return true;
+        }
+
+        function playComputerTurn() {
+            computerTurn = true;
+            statusMessage.textContent = "Computer's turn (O).";
+            renderBoard();
+
+            window.setTimeout(() => {
+                board[chooseComputerMove()] = 'O';
+                computerTurn = false;
+
+                if (!finishIfNeeded('O')) {
+                    statusMessage.textContent = 'Your turn (X).';
+                    renderBoard();
+                    if (document.activeElement === document.body) {
+                        squares.find(square => !square.disabled).focus();
+                    }
+                }
+            }, 400);
+        }
+
+        squares.forEach((square, index) => {
+            square.addEventListener('click', () => {
+                if (computerTurn || gameOver || board[index]) {
+                    return;
+                }
+
+                board[index] = 'X';
+                if (!finishIfNeeded('X')) {
+                    playComputerTurn();
+                }
+            });
+        });
+
+        restart.addEventListener('click', () => {
+            board.fill('');
+            gameOver = false;
+            playerStarts = !playerStarts;
+            squares.forEach(square => square.classList.remove('winner'));
+            restart.hidden = true;
+
+            if (playerStarts) {
+                statusMessage.textContent = firstTurn;
+                renderBoard();
+                squares[0].focus();
+            } else {
+                playComputerTurn();
+            }
+        });
+    </script>
+</body>
+</html>
